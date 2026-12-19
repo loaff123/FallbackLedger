@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FallbackLedger · When should B take over?</title>
+<meta name="description" content="Try A first, then B if A explicitly fails or lacks a required interval. Compare that route with an analysis restricted to pairs of estimates.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2036%2036%22%3E%3Crect%20width%3D%2236%22%20height%3D%2236%22%20rx%3D%229%22%20fill%3D%22%231f334c%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23a5dbff%22%20stroke-width%3D%222.6%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M8%208v19l5-5M8%2027l-5-5M8%2013c13%200%2017%201%2017%2013l-5-5m5%205%205-5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
+<style>
+:root{--night:#1f334c;--accent:#33549a;--pale:#e7eeff;--shine:#a5dbff}
+
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#f6f6f1;--paper:#fffffd;--line:#d7ddda;--ink:#172f39;--muted:#506470;--warn:#a63e22;--amber:#ffdf8b;--hot:#ffd6b8;--mono:"SFMono-Regular",Consolas,monospace}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,"Microsoft YaHei",sans-serif}
+header,main,footer{width:min(1040px,92%);margin:auto}
+header,nav,.brand,footer,.line,.row,.top,.options,.controls,.stats,.tag{display:flex;align-items:center}
+header,footer,.line,.row,.top,.stats{justify-content:space-between}
+header{padding:18px 0;border-bottom:1px solid var(--line);gap:10px}
+.brand{font-weight:730;letter-spacing:-.7px;font-size:21px;gap:10px}
+.brand svg{width:35px;height:35px;flex:none}
+a{color:var(--accent);font-weight:610;text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{color:var(--ink)}
+button,a{touch-action:manipulation}
+button{border:1px solid #becac7;border-radius:7px;background:var(--paper);color:inherit;cursor:pointer;font:inherit;font-weight:620;padding:8px 13px;font-size:14px}
+button[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+button:not(:disabled):hover{box-shadow:inset 0 0 0 1px var(--accent)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #cc6500;outline-offset:3px}
+nav{gap:19px;font-size:14px}nav a{text-decoration:none}
+.top{margin-top:28px;gap:6px}
+#mark,.label,.eyebrow{font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.09em;color:var(--accent)}
+#reset{font-size:14px;background:none;border:none;display:flex;align-items:center;gap:8px;color:var(--accent);padding:5px 7px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,4.45vw,55px);line-height:1.13;letter-spacing:-.05em;margin:6px 0 12px;text-wrap:balance}
+h2{font-size:21px;line-height:1.35;letter-spacing:-.03em}h3{font-size:16px}
+:lang(zh-CN) h1{letter-spacing:-.028em;line-height:1.3}
+#desc{font-size:17px;color:var(--muted);max-width:780px;margin-bottom:22px;text-wrap:pretty}
+code,.mono,.number{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.row,.line,.controls,.options{gap:9px;flex-wrap:wrap}
+.controls{margin-bottom:18px;gap:12px 28px}
+.label,.eyebrow{color:var(--muted);margin-bottom:6px}
+.tag{gap:5px;font-size:13px;font-weight:600;background:var(--pale);color:var(--accent);display:inline-flex;border-radius:5px;padding:4px 9px;line-height:1.45}
+.warm{color:var(--warn);background:#ffebdb}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+.card{padding:23px;border-radius:13px;border:1px solid var(--line);background:var(--paper);min-width:0}
+.dark{color:#f6faf8;background-color:var(--night);background-image:radial-gradient(#ffffff18 1px,transparent 1px);background-size:17px 17px;border-color:var(--night)}
+.dark .eyebrow,.dark .label{color:#c1d9d9}
+.stats{gap:18px;align-items:flex-start}
+.stats>div{min-width:0}
+.stats span,.muted{color:var(--muted);font-size:14px}
+.stats strong{font:650 clamp(27px,3vw,35px)/1.2 var(--mono);display:block;letter-spacing:-.055em;margin-top:4px}
+.dark .stats span,.dark .muted{color:#c9dce0}
+.dark strong{color:var(--shine)}
+.note{padding:16px 19px;border-left:4px solid var(--accent);background:var(--pale);margin-top:16px;border-radius:0 8px 8px 0}
+.note>div,.body{font-size:15px;margin-top:5px}
+.note.warn{background:#ffebdb;border-color:var(--warn)}
+.note.warn strong{color:var(--warn)}
+.line{padding:9px 0;font-size:15px}
+.line+.line{border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid var(--line);padding:10px 8px}
+th{font-weight:600;font-size:14px}
+th:first-child,td:first-child{text-align:left}
+tr:last-child>*{border-bottom:none}
+summary{font-size:14px;cursor:pointer;font-weight:620}
+footer{gap:12px 18px;flex-wrap:wrap;border-top:1px solid var(--line);padding:20px 0 36px;margin-top:24px;color:var(--muted);font-size:14px}
+footer p{max-width:640px}
+footer nav{flex-wrap:wrap;gap:5px 16px}
+@media(max-width:810px){.grid{grid-template-columns:1fr;gap:13px}.card{padding:19px}.controls{gap:12px}.stats{gap:9px}}
+@media(max-width:550px){
+ header{padding:13px 0}.brand{font-size:18px;gap:6px}.brand svg{width:28px;height:28px}
+ nav{gap:11px;font-size:13px}nav button{font-size:13px;padding:6px 9px}
+ .top{margin-top:16px}h1{font-size:30px}h2{font-size:19px}
+ #desc{font-size:15px;margin-bottom:16px}#mark,.label,.eyebrow{font-size:11px;letter-spacing:.06em}
+ .group,.options{width:100%}.options{gap:5px}.options button{padding:8px 5px;font-size:13px;flex:1}
+ .card{padding:14px}.line,.body,.note>div{font-size:14px}.note{padding:13px 14px;font-size:15px}
+ .stats strong{font-size:25px}.stats span,.muted{font-size:13px}
+ th,td{font-size:13px;padding:8px 4px}.tag{font-size:12px;padding:3px 6px}
+}
+@media(max-width:360px){.brand{font-size:16px}nav{gap:8px}.brand svg{width:24px;height:24px}nav button{padding:6px}h1{font-size:27px}.card{padding:11px}}
+
+.entry{display:grid;grid-template-columns:10% 32% 32% 26%;align-items:center;font-size:14px;line-height:1.45;text-align:left;margin-top:6px;width:100%;border-color:transparent;padding:13px 5px;font-weight:450;background:#f5f6f3}
+.entry[aria-pressed=true]{background:var(--pale);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.entry.head{background:none;font-size:13px;color:var(--muted);font-weight:600;padding-bottom:2px}
+.entry .hit,.entry b{font-weight:650;color:var(--accent)}
+.entry>*{min-width:0;padding:0 3px;overflow-wrap:anywhere}
+.entry :last-child{text-align:right}
+.card p{margin:6px 0}
+#segments{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;text-align:center;margin:20px 0}
+#segments>div{background:#32485d;color:#e9f3ff;line-height:1.8;padding:5px 0;border-radius:5px;font:14px/1.8 var(--mono)}
+#segments .picked{background:#b5dcff;color:#17304d}
+#segments small{display:block;font-size:12px}
+.math{font:16px/1.6 var(--mono);margin-bottom:8px;color:#f1d987}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.grid section:nth-child(2){display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:13px}.note{margin:0}}
+@media(max-width:600px){.grid section:nth-child(2){display:block}.note{margin:12px 0 0}.entry{font-size:12px;padding:8px 0}.entry.head{font-size:12px}.entry>*{padding:0 2px}.entry :first-child{padding:0}.math{font-size:14px}}
+
+</style>
+</head>
+<body>
+<header><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="9" fill="#1f334c"/><g fill="none" stroke="#a5dbff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 8v19l5-5M8 27l-5-5M8 13c13 0 17 1 17 13l-5-5m5 5 5-5"/></g></svg>FallbackLedger</div>
+<nav><a href="https://github.com/loaff123/FallbackLedger">GitHub ↗</a><button id="lang">简体中文</button></nav></header>
+<main><div class="top"><span id="mark">Simulation studies / policy replay</span><button id="reset">Reset</button></div>
+<h1 id="heading">When should B take over?</h1>
+<p id="desc">Try A first, then B if A explicitly fails or lacks a required interval. Compare that route with an analysis restricted to pairs of estimates.</p>
+<noscript>Enable JavaScript for this interactive example. 请启用 JavaScript 查看交互示例。</noscript>
+<div id="demo"></div>
+</main>
+<footer><p id="legal">This page replays six synthetic cases from the tiny study. It uses recorded results and runs no estimators.</p><nav><a id="source" href="https://github.com/loaff123/FallbackLedger/tree/main/examples/tiny">View example ↗</a><a id="read" href="https://github.com/loaff123/FallbackLedger#readme">Read the method ↗</a></nav></footer>
+<script>
+function shell(app,options){
+ 'use strict';
+ const el=s=>document.getElementById(s);
+ let zh=location.hash==='#zh',state={...options.start};
+ const t=(a,b)=>zh?b:a;
+ const text=(id,v)=>el(id).textContent=v;
+ const num=n=>String(Number(n.toFixed(3)));
+ const tag=(body,cl='')=>`<span class="tag ${cl}">${body}</span>`;
+ const group=(key,items,label)=>`<div class="group" role="group" aria-label="${label}"><div class="label">${label}</div><div class="options">${items.map(([v,name])=>`<button id="${key}-${v}" data-key="${key}" data-value="${v}" aria-pressed="${state[key]===v}">${name}</button>`).join('')}</div></div>`;
+ const stat=(label,value,id='')=>`<div><span>${label}</span><strong id="${id||'field'+label.replace(/\s/g,'-')}">${value}</strong></div>`;
+ const line=(a,b)=>`<div class="line"><span>${a}</span><span>${b}</span></div>`;
+ const note=(a,b,cl='')=>`<div class="note ${cl}"><strong>${a}</strong><div>${b}</div></div>`;
+ function render(){
+  const focus=document.activeElement?.id;
+  document.documentElement.lang=zh?'zh-CN':'en';
+  text('lang',t('简体中文','English'));el('lang').lang=t('zh-CN','en');
+  text('reset',t('Reset','重置'));
+  text('heading',t(...options.heading));text('desc',t(...options.desc));
+  text('source',t('View example ↗','查看样例 ↗'));text('read',t('Read the method ↗','方法说明 ↗'));
+  text('legal',t(...options.legal));text('mark',t(...options.mark));
+  document.title=options.name+' · '+t(...options.heading);
+  const out=app(state,{t,num,tag,group,stat,line,note},options.data);
+  el('demo').innerHTML=out;
+  if(focus)el(focus)?.focus({preventScroll:true});
+ }
+ el('demo').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-key]');
+  if(!b)return;
+  state[b.dataset.key]=b.dataset.value;
+  render();
+  if(document.activeElement===document.body)el(b.id)?.focus({preventScroll:true});
+ });
+ el('reset').onclick=()=>{state={...options.start};render()};
+ el('lang').onclick=()=>{location.hash=t('zh','en')};
+ window.addEventListener('hashchange',()=>{zh=location.hash==='#zh';render()});
+ render();
+}
+function fallback(s,{t,group,stat,tag,note,num},study){
+ const point=s.mode==='point',common=s.mode==='common';
+ const rows=study.cases.map(id=>{
+  const record=name=>study.records.find(r=>r.case_id===id&&r.method_id===name),a=record('A'),b=record('B');
+  let source=null,choice='',reason='';
+  if(common){
+   if(a?.status==='ok'&&b?.status==='ok'){
+    choice='A−B';source={estimate:a.estimate-b.estimate};
+    reason=t('Both estimates are available. Their difference contributes to the paired contrast.','两种方法都有点估计，因此两者之差会计入配对比较。');
+   }else reason=t('The paired comparison needs a point estimate from each method. This case is excluded.','配对比较必须同时具备两种方法的点估计。该案例被排除。');
+  }else if(!a)reason=t('A has no record. Its outcome is unknown, so the policy stops before consulting B.','没有 A 的记录，无法判断其结果，因此流程在查阅 B 前停止。');
+  else if(a.status==='ok'&&(point||a.interval_status==='available')){
+   choice='A';source=a;reason=point?t('A has a point estimate. This policy accepts it with or without an interval.','A 有点估计。此策略不要求区间。'):t('A has a point estimate and an available interval. Both come from the same record.','A 的点估计和区间均可用，二者来自同一条记录。');
+  }else if(a.status==='ok'&&a.interval_status==='unknown')reason=t('The status of A’s interval is unknown. This stops the route even though B has an interval.','A 的区间状态未知。即使 B 有区间，流程也会停止。');
+  else if(b?.status==='ok'&&(point||b.interval_status==='available')){
+   choice='B';source=b;reason=a.status==='failed'?t('A explicitly failed. B meets the requirement and supplies the complete record.','A 明确失败。B 满足要求，采用其完整记录。'):t('A explicitly omits the interval. B supplies both its estimate and its interval.','A 明确不提供区间。采用 B 的完整记录，估计值和区间均取自 B。');
+  }else reason=t('Both methods failed. The policy has no further method to try.','两种方法都已失败，已无后续备选。');
+  return {id,a,b,source,choice,reason};
+ });
+ const chosen=rows.filter(r=>r.source);
+ const mean=chosen.reduce((v,r)=>v+r.source.estimate,0)/chosen.length;
+ const focus=rows.find(r=>r.id===s.case);
+ const fmt=v=>v==='-inf'?'−∞':v==='inf'?'∞':String(v);
+ const describe=r=>!r?t('Missing','缺记录'):r.status==='failed'?t('Failed','失败'):r.estimate+' · '+(r.interval_status==='available'?`[${fmt(r.lower)}, ${fmt(r.upper)}]`:r.interval_status==='unknown'?t('Unknown','区间未知'):t('No interval','无区间'));
+ const buttons=group('mode',[['point',t('Point','点估计')],['interval',t('Interval','区间')],['common',t('Paired A − B','配对差 A − B')]],t('Which results count?','计入哪些结果？'));
+ const segments=rows.map(r=>`<div class="${r.source?'picked':''}"><small>${r.id}</small><b>${r.choice||'–'}</b></div>`).join('');
+ const table=rows.map(r=>`<button id="case-${r.id}" class="entry" data-key="case" data-value="${r.id}" aria-pressed="${s.case===r.id}">
+ <span>${r.id}</span><span class="${r.choice.includes('A')?'hit':''}">${describe(r.a)}</span><span class="${r.choice.includes('B')?'hit':''}">${describe(r.b)}</span><b>${r.source?(r.choice+' · '+r.source.estimate):'—'}</b></button>`).join('');
+ return `<div class="controls">${buttons}</div><div class="grid">
+ <section class="card"><h2>${t('Six planned cases','六个计划案例')}</h2><p class="muted">${t('Select a case to trace its route. Each record shows the estimate and its interval status.','点选案例查看决策过程。每条记录显示点估计和区间状态。')}</p>
+ <div class="entry head"><span>${t('ID','编号')}</span><span>${t('Method A','方法 A')}</span><span>${t('Method B','方法 B')}</span><span>${t('Used','取值')}</span></div>${table}</section>
+ <section aria-live="polite">
+ <div class="card dark"><div class="stats">${stat(common?t('Paired cases','配对案例'):t('Completed','完成数'),`${chosen.length} / 6`,'completed')}${stat(common?t('Bias difference','偏差之差'):t('Conditional bias','条件偏差'),num(mean),'bias')}</div>
+ <div id="segments">${segments}</div><div class="math">(${chosen.map(r=>r.source.estimate<0?'('+r.source.estimate+')':r.source.estimate).join(' + ')}) ÷ ${chosen.length} ${num(mean)===String(mean)?'=':'≈'} ${num(mean)}</div>
+ <div class="muted">${common?t('Only cases with two observed point estimates enter this comparison.','只比较两种点估计都有记录的案例。'):t('Truth is zero. Average the selected estimates over completed cases only.','真值为零。仅对完成案例中选定的点估计取平均。')}</div></div>
+ ${note(t('Case ','案例 ')+focus.id+' · '+(focus.choice||t('No selection','未选取')),focus.reason,focus.choice?'':'warn')}</section></div>
+ ${common?note(t('Two identical differences','两个相同的差值'),t('Both differences equal −1. The resulting zero sample Monte Carlo standard error is degenerate and gives no assurance about precision.','两个差值都为 −1。样本蒙特卡洛标准误因此退化为零，无法凭此确认精度。'),'warn'):''}`;
+}
+shell(fallback,{
+  "name": "FallbackLedger",
+  "heading": [
+    "When should B take over?",
+    "什么时候应该换用 B？"
+  ],
+  "mark": [
+    "Simulation studies / policy replay",
+    "仿真研究 · 策略重放"
+  ],
+  "desc": [
+    "Try A first, then B if A explicitly fails or lacks a required interval. Compare that route with an analysis restricted to pairs of estimates.",
+    "先尝试 A。若 A 明确失败或不提供所需区间，再尝试 B。也可以只比较两种点估计都可用的案例。"
+  ],
+  "legal": [
+    "This page replays six synthetic cases from the tiny study. It uses recorded results and runs no estimators.",
+    "本页重放 tiny 研究中的六个模拟案例，使用已记录的结果，不运行估计器。"
+  ],
+  "icon": "<path d=\"M8 8v19l5-5M8 27l-5-5M8 13c13 0 17 1 17 13l-5-5m5 5 5-5\"/>",
+  "colors": [
+    "#1f334c",
+    "#33549a",
+    "#e7eeff",
+    "#a5dbff"
+  ],
+  "source": "examples/tiny",
+  "folder": true,
+  "start": {
+    "mode": "point",
+    "case": "04"
+  },
+  "data": {
+    "cases": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06"
+    ],
+    "records": [
+      {
+        "scenario_id": "s",
+        "case_id": "01",
+        "method_id": "B",
+        "status": "ok",
+        "reason": "",
+        "estimate": 10,
+        "interval_status": "available",
+        "lower": 9,
+        "upper": 11,
+        "source_record_id": "01/B",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "02",
+        "method_id": "A",
+        "status": "ok",
+        "reason": "",
+        "estimate": 1,
+        "interval_status": "available",
+        "lower": -1,
+        "upper": 2,
+        "source_record_id": "02/A",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "03",
+        "method_id": "A",
+        "status": "failed",
+        "reason": "recorded reason",
+        "estimate": null,
+        "interval_status": "unknown",
+        "lower": null,
+        "upper": null,
+        "source_record_id": "03/A",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "03",
+        "method_id": "B",
+        "status": "failed",
+        "reason": "recorded reason",
+        "estimate": null,
+        "interval_status": "unknown",
+        "lower": null,
+        "upper": null,
+        "source_record_id": "03/B",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "04",
+        "method_id": "A",
+        "status": "ok",
+        "reason": "",
+        "estimate": 2,
+        "interval_status": "not_provided",
+        "lower": null,
+        "upper": null,
+        "source_record_id": "04/A",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "04",
+        "method_id": "B",
+        "status": "ok",
+        "reason": "",
+        "estimate": 3,
+        "interval_status": "available",
+        "lower": -1,
+        "upper": 4,
+        "source_record_id": "04/B",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "05",
+        "method_id": "A",
+        "status": "ok",
+        "reason": "",
+        "estimate": 4,
+        "interval_status": "unknown",
+        "lower": null,
+        "upper": null,
+        "source_record_id": "05/A",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "05",
+        "method_id": "B",
+        "status": "ok",
+        "reason": "",
+        "estimate": 5,
+        "interval_status": "available",
+        "lower": 4,
+        "upper": 6,
+        "source_record_id": "05/B",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "06",
+        "method_id": "A",
+        "status": "failed",
+        "reason": "recorded reason",
+        "estimate": null,
+        "interval_status": "unknown",
+        "lower": null,
+        "upper": null,
+        "source_record_id": "06/A",
+        "estimand_id": "theta",
+        "scale": "real"
+      },
+      {
+        "scenario_id": "s",
+        "case_id": "06",
+        "method_id": "B",
+        "status": "ok",
+        "reason": "",
+        "estimate": 6,
+        "interval_status": "available",
+        "lower": "-inf",
+        "upper": "inf",
+        "source_record_id": "06/B",
+        "estimand_id": "theta",
+        "scale": "real"
+      }
+    ]
+  }
+});
+</script>
+</body></html>
