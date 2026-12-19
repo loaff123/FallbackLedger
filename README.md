@@ -1,5 +1,9 @@
 # FallbackLedger
 
+**Interactive demo** · [Replay fallback rules on six cases](https://loaff123.github.io/FallbackLedger/)
+
+**交互演示** · [用六个案例比较失败后的替代策略](https://loaff123.github.io/FallbackLedger/#zh)
+
 Replay declared fallback policies on archived simulation-study outputs. Keep the planned case grid, recorded failures, missing attempts, exact comparison cohorts and paired Monte Carlo uncertainty together.
 
 **Development candidate.** Python 3.10+, no runtime dependencies. This is an analysis workflow, not an estimator runner or a policy optimizer. Qualification evidence and tested limitations are in [docs/qualification.md](docs/qualification.md).
